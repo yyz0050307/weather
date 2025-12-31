@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简易天气查询</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            background: linear-gradient(90deg, #2575fc, #6a11cb);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        
+        .search-box {
+            display: flex;
+            margin-bottom: 30px;
+            gap: 10px;
+        }
+        
+        input {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #2575fc;
+        }
+        
+        button {
+            background: linear-gradient(90deg, #2575fc, #6a11cb);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(37, 117, 252, 0.4);
+        }
+        
+        .weather-card {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+        
+        .weather-card.active {
+            display: block;
+        }
+        
+        .city {
+            font-size: 2em;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .country {
+            color: #666;
+            font-size: 1.2em;
+            margin-bottom: 20px;
+        }
+        
+        .temperature {
+            font-size: 4em;
+            font-weight: bold;
+            color: #2575fc;
+            margin: 20px 0;
+        }
+        
+        .description {
+            font-size: 1.5em;
+            color: #666;
+            margin-bottom: 20px;
+            text-transform: capitalize;
+        }
+        
+        .details {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+        }
+        
+        .detail-item {
+            text-align: center;
+        }
+        
+        .detail-label {
+            color: #888;
+            font-size: 0.9em;
+        }
+        
+        .detail-value {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .loading {
+            display: none;
+            font-size: 1.2em;
+            color: #2575fc;
+            margin: 20px 0;
+        }
+        
+        .error {
+            color: #ff4757;
+            margin-top: 15px;
+            display: none;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @media (max-width: 480px) {
+            .container {
+                padding: 20px;
+            }
+            
+            .search-box {
+                flex-direction: column;
+            }
+            
+            .temperature {
+                font-size: 3em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌤️ 天气查询</h1>
+        
+        <div class="search-box">
+            <input type="text" id="cityInput" placeholder="输入城市名称 (如: Beijing, Shanghai)">
+            <button id="searchBtn">查询天气</button>
+        </div>
+        
+        <div class="loading" id="loading">正在获取天气数据...</div>
+        <div class="error" id="error"></div>
+        
+        <div class="weather-card" id="weatherCard">
+            <div class="city" id="cityName">--</div>
+            <div class="country" id="country">--</div>
+            <div class="temperature" id="temperature">--°C</div>
+            <div class="description" id="description">--</div>
+            <img id="weatherIcon" src="" alt="天气图标" style="width: 100px; height: 100px;">
+            
+            <div class="details">
+                <div class="detail-item">
+                    <div class="detail-label">体感温度</div>
+                    <div class="detail-value" id="feelsLike">--°C</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">湿度</div>
+                    <div class="detail-value" id="humidity">--%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 配置 - 替换为你的云函数URL
+        const API_URL = 'https://1393815748-316gbo7vlq.ap-beijing.tencentscf.com';
+        
+        document.getElementById('searchBtn').addEventListener('click', getWeather);
+        document.getElementById('cityInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') getWeather();
+        });
+        
+        async function getWeather() {
+            const city = document.getElementById('cityInput').value.trim();
+            if (!city) {
+                showError('请输入城市名称');
+                return;
+            }
+            
+            // 显示加载中
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('weatherCard').classList.remove('active');
+            
+            try {
+                // 调用云函数
+                const response = await fetch(`${API_URL}?city=${encodeURIComponent(city)}`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayWeather(data);
+                } else {
+                    showError(data.error || '获取天气数据失败');
+                }
+            } catch (error) {
+                showError('网络错误，请稍后重试');
+                console.error('Error:', error);
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+        
+        function displayWeather(data) {
+            document.getElementById('cityName').textContent = data.city;
+            document.getElementById('country').textContent = data.country;
+            document.getElementById('temperature').textContent = `${Math.round(data.temperature)}°C`;
+            document.getElementById('description').textContent = data.description;
+            document.getElementById('feelsLike').textContent = `${Math.round(data.feels_like)}°C`;
+            document.getElementById('humidity').textContent = `${data.humidity}%`;
+            document.getElementById('weatherIcon').src = data.icon;
+            
+            document.getElementById('weatherCard').classList.add('active');
+        }
+        
+        function showError(message) {
+            const errorElement = document.getElementById('error');
+            errorElement.textContent = message;
+            errorElement.style.display = 'block';
+        }
+        
+        // 页面加载时查询默认城市
+        window.addEventListener('load', () => {
+            document.getElementById('cityInput').value = 'Beijing';
+            getWeather();
+        });
+    </script>
+</body>
+</html>
